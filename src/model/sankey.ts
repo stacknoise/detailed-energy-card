@@ -1,5 +1,21 @@
 import type { ConsumerNode, EnergyModel, FloorNode, RoomNode, SourceNode } from "./compute";
-import type { SankeyLinkIn, SankeyNodeIn } from "../view/sankey-layout";
+
+/** A node of the diagram: a column, an order within it (the order of the array) and a value. */
+export interface SankeyNodeIn {
+  id: string;
+  col: number;
+  value: number;
+  /** the first tail node of a column leaves a larger gap above it (feed-in and charging sit below the rest) */
+  tail?: boolean;
+}
+
+/** A band between two nodes, named by their ids. */
+export interface SankeyLinkIn {
+  id: string;
+  from: string;
+  to: string;
+  value: number;
+}
 
 /** What a node stands for, so that the card knows what a click on it does. */
 export type SankeyRef =

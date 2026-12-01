@@ -1,18 +1,4 @@
-/** A node of the diagram: a column, an order within it (the order of the array) and a value. */
-export interface SankeyNodeIn {
-  id: string;
-  col: number;
-  value: number;
-  /** the first tail node of a column leaves a larger gap above it (feed-in and charging sit below the rest) */
-  tail?: boolean;
-}
-
-export interface SankeyLinkIn {
-  id: string;
-  from: string;
-  to: string;
-  value: number;
-}
+import type { SankeyLinkIn, SankeyNodeIn } from "../model/sankey";
 
 export interface SankeyInput {
   nodes: SankeyNodeIn[];
