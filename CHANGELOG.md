@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.7.0
+
+### Added
+
+Billing period, base fee and sorting by costs. All three are off by default, nothing changes until you turn them on (in the editor under *General*, or in YAML under `options`).
+
+- `options.billing_start_day` (1 to 28): adds the period *Billing* to the switch of the energy mode. It runs from that day to the day before in the next month, can be browsed back like week and month, and the label names the days. In the timeline it is compared with the last period. `options.energy_periods` accepts `billing`.
+- `options.billing_contract_start_month` (1 to 12): the contract year starts in this month, so the yearly budget counts from there (on the billing day) instead of from January.
+- `options.base_fee` (`amount`, `interval`: `day`, `month` or `year`): a fixed fee, prorated to the shown period. It is added to the costs badge, shown as its own line with the total under the list (when the whole home is selected) and never split over devices. It needs a price and a grid meter, like the costs.
+- `options.sort_by_cost`: sorts the list of consumers by costs when the second value shows costs.
+- The editor has the new fields; the texts of the period are translated.
+
+### Fixed
+
+- The sum of a period you browsed back to was one day too high: the daily bucket at the end of the period was counted too.
+- Texts for the billing period and for a period of one day.
+
 ## 1.6.0
 
 ### Added
