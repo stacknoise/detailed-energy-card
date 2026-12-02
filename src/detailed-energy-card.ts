@@ -847,12 +847,12 @@ export class DetailedEnergyCard extends LitElement {
         dayStarts,
         dayValues: shown(daySeries),
       });
-      const before = this._t(period === "today" ? "tl_before_today" : period === "week" ? "tl_before_week" : "tl_before_month");
-      const totalLabel = o < 0 ? this._t("tl_total") : period === "today" ? this._t("tl_until").replace("{0}", fullHour) : this._t(period === "week" ? "tl_week" : "tl_month");
+      const before = this._t(period === "today" ? "tl_before_today" : period === "week" ? "tl_before_week" : period === "billing" ? "tl_before_billing" : "tl_before_month");
+      const totalLabel = o < 0 ? this._t("tl_total") : period === "today" ? this._t("tl_until").replace("{0}", fullHour) : this._t(period === "week" ? "tl_week" : period === "billing" ? "tl_billing" : "tl_month");
       kpis.push({ value: this._fmtAs("energy", cmp.current), label: totalLabel });
       if (prevValues && cmp.change !== null && (period === "today" || o < 0 || dayRows)) {
         const pct = Math.round(cmp.change * 100);
-        const vs = o < 0 ? this._t("tl_vs").replace("{0}", before) : period === "today" ? this._t("tl_vs_day").replace("{0}", fullHour) : this._t(period === "week" ? "tl_vs_week" : "tl_vs_month");
+        const vs = o < 0 ? this._t("tl_vs").replace("{0}", before) : period === "today" ? this._t("tl_vs_day").replace("{0}", fullHour) : this._t(period === "week" ? "tl_vs_week" : period === "billing" ? "tl_vs_billing" : "tl_vs_month");
         kpis.push({ value: `${pct > 0 ? "+" : pct < 0 ? "−" : "±"}${Math.abs(pct)} %`, label: vs, tone: pct > 0 ? "up" : pct < 0 ? "down" : undefined });
       }
       // against the same days of the last year: the days that are over (the running day only partly counts, so it is left out)
@@ -869,7 +869,7 @@ export class DetailedEnergyCard extends LitElement {
       if (peak >= 0) kpis.push({ value: this._fmtAs("energy", values[peak]), label: this._t("tl_peak").replace("{0}", barTime(peak)) });
     }
 
-    const prevKey = o < 0 ? (period === "today" ? "tl_before_today" : period === "week" ? "tl_before_week" : "tl_before_month") : period === "today" ? "tl_prev_today" : period === "week" ? "tl_prev_week" : "tl_prev_month";
+    const prevKey = o < 0 ? (period === "today" ? "tl_before_today" : period === "week" ? "tl_before_week" : period === "billing" ? "tl_before_billing" : "tl_before_month") : period === "today" ? "tl_prev_today" : period === "week" ? "tl_prev_week" : period === "billing" ? "tl_prev_billing" : "tl_prev_month";
     const nowIndex = o < 0 ? -1 : starts.findIndex((t, i) => nowMs >= t && nowMs < (starts[i + 1] ?? cur.end.getTime()));
     const axisNumber = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 });
     return {
@@ -1437,7 +1437,7 @@ export class DetailedEnergyCard extends LitElement {
     if (!c?.fee) return nothing;
     const f = c.fee;
     const energy = c.ha ?? c.result.grid;
-    const tip = this._t("base_fee_tip").replace("{0}", this._money(f.amount)).replace("{1}", this._t(`fee_${f.interval}` as Key)).replace("{2}", String(f.days));
+    const tip = this._t(f.days === 1 ? "base_fee_tip_one" : "base_fee_tip").replace("{0}", this._money(f.amount)).replace("{1}", this._t(`fee_${f.interval}` as Key)).replace("{2}", String(f.days));
     return html`<div class="fee" role="group" aria-label=${this._t("base_fee")}>
       <div class="fee-row" title=${tip}><span>${this._t("base_fee")}<small>${tip}</small></span><b>${this._money(f.value)}</b></div>
       <div class="fee-sum"><span>${this._t("costs_energy")}</span><span>${this._money(energy)}</span><span>${this._t("costs_total")}</span><b>${this._money(energy + f.value)}</b></div>
