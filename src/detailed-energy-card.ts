@@ -16,6 +16,7 @@ import { SOURCE_COLORS, batteryForecast, dominantSource, solarSplit, sourceMix, 
 import { FORECAST_REFRESH_MS, forecastBars, parseSolarForecast } from "./model/forecast";
 import { ORIGIN_KINDS, computeOrigin, originKinds, BEST_HOURS, type OriginResult, type OriginKind } from "./model/origin";
 import { budgetStatus, yearPace } from "./model/budget";
+import { baseFee, contractYear, contractYearStart, type BaseFee } from "./model/billing";
 import { plausibilityHints } from "./model/hints";
 import { SURPLUS_DEFAULT_W, dayTiles, surplusDevices, surplusOf, type DayTile, type Surplus } from "./model/day";
 import { elementThresholds, isIdle, resolveThresholds, thresholdColor, thresholdLevel, thresholdWidth } from "./model/thresholds";
@@ -84,7 +85,7 @@ export class DetailedEnergyCard extends LitElement {
   /** second values of the nodes (options.secondary_value), by nodeKey; empty while they are not known */
   private _second = new Map<string, number>();
   /** costs of the shown period (power mode: today), with the amounts of the cost statistics of Home Assistant */
-  private _costs?: { result: CostResult; ha?: number; haFeedIn?: number };
+  private _costs?: { result: CostResult; ha?: number; haFeedIn?: number; fee?: BaseFee };
   /** the mix of the sources (options.show_source_mix / home_color_by_source) and the source whose color the home value has */
   private _mix?: MixSegment[];
   private _dominant?: string;
@@ -314,7 +315,7 @@ export class DetailedEnergyCard extends LitElement {
   /** Mode, period and view: the remembered ones, else the configured mode, the first period and the first view offered. */
   private _loadMode(): void {
     const cfg = this._config;
-    const periods = offeredPeriods(cfg?.options?.energy_periods);
+    const periods = offeredPeriods(cfg?.options?.energy_periods, cfg?.options?.billing_start_day !== undefined);
     const views = this._views;
     let mode: "power" | "energy" = cfg?.options?.mode === "energy" ? "energy" : "power";
     let period: EnergyPeriod = periods[0];
@@ -471,7 +472,7 @@ export class DetailedEnergyCard extends LitElement {
   private _computeOrigin(): OriginResult | undefined {
     const rows = this._energyStore.series(this._hourlyQuery());
     if (!rows || !this._config) return undefined;
-    const b = periodBounds(this._costPeriod, new Date(), this._timeZone, this._firstWeekday, this._off);
+    const b = periodBounds(this._costPeriod, new Date(), this._timeZone, this._firstWeekday, this._off, this._billingDay);
     return computeOrigin({ cfg: this._config, rows, starts: bucketStarts(b.start, b.end, "hour", this._timeZone), end: b.end.getTime(), timeZone: this._timeZone });
   }
 
@@ -489,7 +490,7 @@ export class DetailedEnergyCard extends LitElement {
     return out;
   }
 
-  private _computeCosts(): { result: CostResult; ha?: number; haFeedIn?: number } | undefined {
+  private _computeCosts(): { result: CostResult; ha?: number; haFeedIn?: number; fee?: BaseFee } | undefined {
     if (!this._costsOn || !this._hass) return undefined;
     const cfg = this._config!;
     const o = cfg.options ?? {};
@@ -500,7 +501,7 @@ export class DetailedEnergyCard extends LitElement {
     const haQ = queries.find((q) => q.kind === "change");
     const priceRows = priceQ ? this._energyStore.series(priceQ) : undefined;
     const now = new Date();
-    const b = periodBounds(this._costPeriod, now, this._timeZone, this._firstWeekday, this._off);
+    const b = periodBounds(this._costPeriod, now, this._timeZone, this._firstWeekday, this._off, this._billingDay);
     const gridPrices = new Map<string, PriceInput>();
     for (const s of cfg.sources ?? []) {
       if (s.price !== undefined) gridPrices.set(s.entity, { fixed: s.price });
@@ -524,7 +525,9 @@ export class DetailedEnergyCard extends LitElement {
     if (!result) return undefined;
     const ids = this._haCostIds();
     const ha = haQ ? this._energyStore.values(haQ) : undefined;
-    return { result, ha: ids.cost ? ha?.get(ids.cost) : undefined, haFeedIn: ids.feedIn ? ha?.get(ids.feedIn) : undefined };
+    // the base fee belongs to the whole home: the shown period up to now, or the whole finished one
+    const fee = baseFee(o.base_fee, b.start, this._off < 0 ? b.end : now, this._timeZone);
+    return { result, ha: ids.cost ? ha?.get(ids.cost) : undefined, haFeedIn: ids.feedIn ? ha?.get(ids.feedIn) : undefined, fee };
   }
 
   /** An amount in the currency of the options, else the one of Home Assistant. */
@@ -632,6 +635,11 @@ export class DetailedEnergyCard extends LitElement {
     return this._hass?.config?.time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   }
 
+  /** Day of the month the billing period starts on (options.billing_start_day); 1 without the option. */
+  private get _billingDay(): number {
+    return this._config?.options?.billing_start_day ?? 1;
+  }
+
   private get _firstWeekday(): number {
     const hass = this._hass;
     return firstWeekdayIndex(hass?.locale?.first_weekday, hass?.locale?.language ?? hass?.language);
@@ -644,8 +652,8 @@ export class DetailedEnergyCard extends LitElement {
     const { start, end } = q.hours
       ? { start: new Date(Math.floor((now.getTime() - q.hours * 3_600_000) / 3_600_000) * 3_600_000), end: now }
       : q.year
-        ? { start: localMidnight(localDate(now, this._timeZone)[0], 1, 1, this._timeZone), end: now }
-        : periodRange(q.period, now, this._timeZone, this._firstWeekday, q.offset);
+        ? { start: q.yearStart ? localMidnight(...q.yearStart, this._timeZone) : localMidnight(localDate(now, this._timeZone)[0], 1, 1, this._timeZone), end: now }
+        : periodRange(q.period, now, this._timeZone, this._firstWeekday, q.offset, this._billingDay);
     const from = since !== undefined && since >= start.getTime() ? since : undefined;
     const series = await loadStatSeries(this._hass!, q.ids, from !== undefined ? new Date(from) : start, end, q.stat ?? statPeriodFor(q.period), q.kind);
     return { series, since: from };
@@ -757,14 +765,14 @@ export class DetailedEnergyCard extends LitElement {
     const qDay = this._timelinePeriod !== "today" && this._off === 0 ? queries[2] : undefined;
     const qYear = this._yearOn ? queries[queries.length - 1] : undefined;
     const o = this._off;
-    const cur = periodBounds(period, now, tz, fw, o);
-    const prev = periodBounds(period, now, tz, fw, o - 1);
+    const cur = periodBounds(period, now, tz, fw, o, this._billingDay);
+    const prev = periodBounds(period, now, tz, fw, o - 1, this._billingDay);
     const starts = bucketStarts(cur.start, cur.end, unit, tz);
     const prevStarts = bucketStarts(prev.start, prev.end, unit, tz);
     const series = this._series(q, starts, cur.end.getTime());
     const prevSeries = this._series(qPrev, prevStarts, prev.end.getTime());
     // the same week / month a year ago: bars by position, so a month of another length just has more or fewer bars
-    const yearB = qYear ? periodBounds(period, now, tz, fw, qYear.offset ?? 0) : undefined;
+    const yearB = qYear ? periodBounds(period, now, tz, fw, qYear.offset ?? 0, this._billingDay) : undefined;
     const yearStarts = yearB ? bucketStarts(yearB.start, yearB.end, unit, tz) : undefined;
     const yearSeries = qYear && yearStarts && yearB ? this._series(qYear, yearStarts, yearB.end.getTime()) : undefined;
     const zeros = starts.map(() => 0);
@@ -904,7 +912,7 @@ export class DetailedEnergyCard extends LitElement {
 
   private _renderModeSwitch(cfg: EnergyCardConfig): TemplateResult | typeof nothing {
     if (!hasEnergy(cfg)) return nothing;
-    const periods = offeredPeriods(cfg.options?.energy_periods);
+    const periods = offeredPeriods(cfg.options?.energy_periods, cfg.options?.billing_start_day !== undefined);
     const query = this._energyQuery();
     const status = query ? this._energyStore.status(query) : "idle";
     const items: Array<{ mode: "power" | "energy"; period: EnergyPeriod; label: string; on: boolean }> = [
@@ -928,7 +936,7 @@ export class DetailedEnergyCard extends LitElement {
     const label = periodLabel(this._period, this._offset, new Date(), this._timeZone, this._firstWeekday, this._hass?.locale?.language ?? this._hass?.language, {
       yesterday: this._t("yesterday"),
       week: (n) => this._t("week_n").replace("{0}", String(n)),
-    });
+    }, this._billingDay);
     return html`<span class="browse">
       <button class="arrow" aria-label=${this._t("browse_prev")} title=${this._t("browse_prev")} @click=${() => this._browse(-1)}>‹</button>
       ${label ? html`<span class="browse-label">${label}</span>` : nothing}
@@ -1085,7 +1093,9 @@ export class DetailedEnergyCard extends LitElement {
 
   /** The daily rows from the first of January until now, for the yearly budget. */
   private _yearQuery(): EnergyQuery {
-    return { ids: collectEnergyIds(this._config!), period: "month", stat: "day", year: true };
+    const o = this._config!.options;
+    const yearStart = o?.billing_contract_start_month ? contractYearStart(new Date(), this._timeZone, o.billing_contract_start_month, this._billingDay) : undefined;
+    return { ids: collectEnergyIds(this._config!), period: "month", stat: "day", year: true, yearStart };
   }
 
   /** The bar of the yearly budget (options.year_budget_kwh): the use since January against the straight pace through the year. */
@@ -1095,17 +1105,21 @@ export class DetailedEnergyCard extends LitElement {
     if (!rows) return nothing;
     const tz = this._timeZone;
     const now = new Date();
-    const y = localDate(now, tz)[0];
-    const start = localMidnight(y, 1, 1, tz);
+    const cm = this._config!.options?.billing_contract_start_month;
+    const year = cm ? contractYear(now, tz, cm, this._billingDay) : (() => {
+      const y = localDate(now, tz)[0];
+      return { start: localMidnight(y, 1, 1, tz), next: localMidnight(y + 1, 1, 1, tz) };
+    })();
+    const start = year.start;
     const starts = bucketStarts(start, now, "day", tz);
     const used = treeSeries(this._config!, rows, starts, now.getTime()).home?.reduce((s, v) => s + v, 0);
     if (used === undefined) return nothing;
-    const b = budgetStatus(used, this._config!.options!.year_budget_kwh!, yearPace(now, start, localMidnight(y + 1, 1, 1, tz)));
+    const b = budgetStatus(used, this._config!.options!.year_budget_kwh!, yearPace(now, start, year.next));
     const pct = (v: number) => `${Math.round(v * 100)} %`;
     const text = this._t("budget_text").replace("{0}", this._fmtAs("energy", b.usedKwh * 1000)).replace("{1}", this._fmtAs("energy", b.budgetKwh * 1000)).replace("{2}", pct(b.share));
     const pace = this._t("budget_pace").replace("{0}", pct(b.pace)).replace("{1}", this._fmtAs("energy", b.projectedKwh * 1000));
     return html`<div class="budget" role="status">
-      <div class="day-title">${this._t("budget_title")}</div>
+      <div class="day-title">${this._t("budget_title")}${cm ? ` · ${this._t("budget_contract").replace("{0}", new Intl.DateTimeFormat(this._hass?.locale?.language ?? this._hass?.language, { timeZone: tz, day: "numeric", month: "numeric", year: "numeric" }).format(start))}` : ""}</div>
       <div class="budget-bar ${b.over ? "over" : ""}" style=${`--used:${Math.min(100, b.share * 100)}%;--pace:${b.pace * 100}%`}><i class="used"></i><i class="pace"></i></div>
       <div class="budget-text">${text}</div>
       <div class="budget-pace ${b.over ? "over" : ""}">${pace}</div>
@@ -1344,10 +1358,11 @@ export class DetailedEnergyCard extends LitElement {
     const feedIn = c.haFeedIn ?? r.feedIn;
     const savedHome = this._config?.options?.show_savings ? r.saved.get(nodeKey.home) : undefined;
     const text =
-      `${this._t("costs")} ${approx ? "≈ " : ""}${this._money(c.ha ?? r.grid)}` +
+      `${this._t("costs")} ${approx ? "≈ " : ""}${this._money((c.ha ?? r.grid) + (c.fee?.value ?? 0))}` +
       (feedIn !== undefined ? ` · ${this._t("feed_in_pay")} ${this._money(feedIn)}` : "") +
       (savedHome !== undefined && savedHome >= 0.005 ? ` · ${this._t("saved")} ${this._money(savedHome)}` : "");
     const tips: string[] = [];
+    if (c.fee) tips.push(this._t("costs_with_fee").replace("{0}", this._money(c.fee.value)));
     if (r.battery >= 0.005) tips.push(this._t("costs_battery").replace("{0}", this._money(r.battery)));
     if (approx) tips.push(this._t("costs_approx"));
     if (c.ha !== undefined && Math.abs(c.ha - r.grid) >= 0.01) tips.push(this._t("costs_ha").replace("{0}", this._money(r.grid)));
@@ -1416,13 +1431,28 @@ export class DetailedEnergyCard extends LitElement {
     return html`<span class="bar origin"><div class="origin-strip" style=${`width:${Math.max(0, Math.min(1, fraction)) * 100}%`}>${ORIGIN_KINDS.filter((k) => o.share[k] > 0).map((k: OriginKind) => html`<i style=${`width:${o.share[k] * 100}%;background:${SOURCE_COLORS[k]}`}></i>`)}</div></span>`;
   }
 
+  /** The base fee as its own line and the sum of the costs under the list (options.base_fee); only for the whole home. */
+  private _renderBaseFee(): TemplateResult | typeof nothing {
+    const c = this._costs;
+    if (!c?.fee) return nothing;
+    const f = c.fee;
+    const energy = c.ha ?? c.result.grid;
+    const tip = this._t("base_fee_tip").replace("{0}", this._money(f.amount)).replace("{1}", this._t(`fee_${f.interval}` as Key)).replace("{2}", String(f.days));
+    return html`<div class="fee" role="group" aria-label=${this._t("base_fee")}>
+      <div class="fee-row" title=${tip}><span>${this._t("base_fee")}<small>${tip}</small></span><b>${this._money(f.value)}</b></div>
+      <div class="fee-sum"><span>${this._t("costs_energy")}</span><span>${this._money(energy)}</span><span>${this._t("costs_total")}</span><b>${this._money(energy + f.value)}</b></div>
+    </div>`;
+  }
+
   private _renderDetail(room: RoomNode | undefined, remainder: Remainder | undefined, originKey = nodeKey.home): TemplateResult {
     if (!room) {
       return html`<div class="detail empty">${this._t("no_rooms")}</div>`;
     }
     const onlyActive = this._config?.options?.only_active_consumers === true;
     const showIds = this._config?.options?.show_entity_ids !== false;
-    const sorted = [...listedConsumers(room.consumers, onlyActive)].sort((a, b) => b.watts - a.watts);
+    const byCost = this._config?.options?.sort_by_cost === true && this._secondKind() === "cost";
+    const costOf = (c: { entity: string }) => this._second.get(nodeKey.consumer(c.entity)) ?? 0;
+    const sorted = [...listedConsumers(room.consumers, onlyActive)].sort((a, b) => (byCost ? costOf(b) - costOf(a) || b.watts - a.watts : b.watts - a.watts));
     const max = Math.max(1, ...sorted.map((c) => c.watts));
     const thresholds = this._thresholds;
     const second = this._secondKind() !== undefined;
@@ -1461,6 +1491,7 @@ export class DetailedEnergyCard extends LitElement {
         })}
         ${this._renderRemainder(remainder, second)}
         </div>
+        ${originKey === nodeKey.home ? this._renderBaseFee() : nothing}
       </div>
     `;
   }

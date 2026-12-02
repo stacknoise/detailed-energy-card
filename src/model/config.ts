@@ -171,7 +171,15 @@ export interface OptionsConfig {
   /** a yearly budget in kWh: a bar under the diagram with the use since January against the straight pace (default off, needs energy sensors) */
   year_budget_kwh?: number;
   /** periods the switch offers in the energy mode (default all) */
-  energy_periods?: Array<"today" | "week" | "month">;
+  energy_periods?: Array<"today" | "week" | "month" | "billing">;
+  /** day of the month (1 to 28) on which the billing period starts: adds the period "billing" to the switch (default off) */
+  billing_start_day?: number;
+  /** month (1 to 12) in which the contract year starts; the yearly budget then counts from there, on the billing day, instead of from January (default January) */
+  billing_contract_start_month?: number;
+  /** a fixed fee (base fee), prorated to the shown period and added to the costs in its own line (default off; needs the costs) */
+  base_fee?: { amount?: number; interval?: BaseFeeInterval };
+  /** sort the list of consumers by their costs instead of their power or energy when the second value shows costs (default off) */
+  sort_by_cost?: boolean;
   /** what the card draws when it loads: the tree, the Sankey diagram or the timeline (default tree; the timeline needs an energy sensor) */
   view?: "tree" | "sankey" | "timeline";
   /** the views the view switch offers (default only `view`, then there is no switch); must contain `view` */
@@ -293,7 +301,9 @@ function checkConsumer(c: unknown, where: string): void {
 
 const UNITS = ["auto", "W", "kW"];
 const MODES = ["power", "energy"];
-export const ENERGY_PERIODS = ["today", "week", "month"] as const;
+export const ENERGY_PERIODS = ["today", "week", "month", "billing"] as const;
+export const BASE_FEE_INTERVALS = ["day", "month", "year"] as const;
+export type BaseFeeInterval = (typeof BASE_FEE_INTERVALS)[number];
 export type EnergyPeriod = (typeof ENERGY_PERIODS)[number];
 /** Decimal places: Intl.NumberFormat accepts 0..20 everywhere; the editor offers 0..4. */
 export const MAX_DECIMALS = 20;
@@ -334,6 +344,24 @@ function checkOptions(options: unknown): void {
       throw new ConfigError(`options.energy_periods[${i}]: "${String(p)}" must be one of ${ENERGY_PERIODS.join(", ")}`);
     }
   });
+  const day = options.billing_start_day;
+  if (day !== undefined && (typeof day !== "number" || !Number.isInteger(day) || day < 1 || day > 28)) {
+    throw new ConfigError("options.billing_start_day must be a whole number from 1 to 28 (day of the month)");
+  }
+  const cm = options.billing_contract_start_month;
+  if (cm !== undefined && (typeof cm !== "number" || !Number.isInteger(cm) || cm < 1 || cm > 12)) {
+    throw new ConfigError("options.billing_contract_start_month must be a whole number from 1 to 12");
+  }
+  const fee = options.base_fee as { amount?: unknown; interval?: unknown } | null | undefined;
+  if (fee !== undefined) {
+    if (fee === null || typeof fee !== "object" || Array.isArray(fee)) throw new ConfigError("options.base_fee must be an object with amount and interval");
+    if (fee.amount !== undefined && (typeof fee.amount !== "number" || !Number.isFinite(fee.amount) || fee.amount < 0)) {
+      throw new ConfigError("options.base_fee.amount must be a number of 0 or more (amount per interval)");
+    }
+    if (fee.interval !== undefined && !(BASE_FEE_INTERVALS as readonly unknown[]).includes(fee.interval)) {
+      throw new ConfigError(`options.base_fee.interval must be one of ${BASE_FEE_INTERVALS.join(", ")}`);
+    }
+  }
   const id = options.storage_id;
   if (id !== undefined && (typeof id !== "string" || !id || id.length > MAX_STORAGE_ID)) {
     throw new ConfigError(`options.storage_id must be text of 1 to ${MAX_STORAGE_ID} characters`);

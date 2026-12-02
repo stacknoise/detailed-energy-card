@@ -12,10 +12,10 @@ export const bucketUnitFor = (period: EnergyPeriod): BucketUnit => (period === "
  * Start and end of a whole period (the running one included, unlike `periodRange`, which ends it now):
  * the end is the start of the next period.
  */
-export function periodBounds(period: EnergyPeriod, now: Date, timeZone: string, firstWeekday = 1, offset = 0): { start: Date; end: Date } {
+export function periodBounds(period: EnergyPeriod, now: Date, timeZone: string, firstWeekday = 1, offset = 0, billingDay = 1): { start: Date; end: Date } {
   return {
-    start: periodRange(period, now, timeZone, firstWeekday, offset).start,
-    end: periodRange(period, now, timeZone, firstWeekday, offset + 1).start,
+    start: periodRange(period, now, timeZone, firstWeekday, offset, billingDay).start,
+    end: periodRange(period, now, timeZone, firstWeekday, offset + 1, billingDay).start,
   };
 }
 

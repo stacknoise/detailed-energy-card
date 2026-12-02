@@ -77,12 +77,14 @@ function midnightOf(year: number, month: number, day: number, timeZone: string):
 }
 
 /** First local calendar day (year, month, day) of the period `offset` periods away from the one that contains `now`. */
-function firstDay(period: EnergyPeriod, now: Date, timeZone: string, firstWeekday: number, offset: number): [number, number, number] {
+function firstDay(period: EnergyPeriod, now: Date, timeZone: string, firstWeekday: number, offset: number, billingDay: number): [number, number, number] {
   const local = new Date(now.getTime() + tzOffsetMs(now, timeZone));
   const y = local.getUTCFullYear();
   const m = local.getUTCMonth() + 1;
   const d = local.getUTCDate();
   if (period === "month") return [y, m + offset, 1];
+  // the billing period that contains today starts on the billing day of this month, or of the month before
+  if (period === "billing") return [y, (d >= billingDay ? m : m - 1) + offset, billingDay];
   if (period === "today") return [y, m, d + offset];
   const back = (local.getUTCDay() - firstWeekday + 7) % 7;
   return [y, m, d - back + 7 * offset];
@@ -98,17 +100,18 @@ export function periodRange(
   timeZone: string,
   firstWeekday = 1,
   offset = 0,
+  billingDay = 1,
 ): { start: Date; end: Date } {
-  const [y, m, d] = firstDay(period, now, timeZone, firstWeekday, offset);
+  const [y, m, d] = firstDay(period, now, timeZone, firstWeekday, offset, billingDay);
   const start = midnightOf(y, m, d, timeZone);
   if (offset >= 0) return { start, end: now };
-  const end = period === "month" ? midnightOf(y, m + 1, 1, timeZone) : midnightOf(y, m, d + (period === "week" ? 7 : 1), timeZone);
+  const end = period === "month" || period === "billing" ? midnightOf(y, m + 1, d, timeZone) : midnightOf(y, m, d + (period === "week" ? 7 : 1), timeZone);
   return { start, end };
 }
 
-/** Start of the day / week / month that contains `now`, in the time zone of Home Assistant. */
-export function periodStart(period: EnergyPeriod, now: Date, timeZone: string, firstWeekday = 1): Date {
-  return periodRange(period, now, timeZone, firstWeekday).start;
+/** Start of the day / week / month / billing period that contains `now`, in the time zone of Home Assistant. */
+export function periodStart(period: EnergyPeriod, now: Date, timeZone: string, firstWeekday = 1, billingDay = 1): Date {
+  return periodRange(period, now, timeZone, firstWeekday, 0, billingDay).start;
 }
 
 interface WsHass {
@@ -217,8 +220,9 @@ export const energyReader =
     return v === undefined ? MISSING : { watts: v, valid: true };
   };
 
-/** Periods the switch offers: the configured ones in their fixed order, all of them by default. */
-export function offeredPeriods(configured: readonly EnergyPeriod[] | undefined): EnergyPeriod[] {
-  const wanted = (configured ?? []).filter((p) => ENERGY_PERIODS.includes(p));
-  return wanted.length ? ENERGY_PERIODS.filter((p) => wanted.includes(p)) : [...ENERGY_PERIODS];
+/** Periods the switch offers: the configured ones in their fixed order, all of them by default; "billing" only with a billing day. */
+export function offeredPeriods(configured: readonly EnergyPeriod[] | undefined, billing = false): EnergyPeriod[] {
+  const all = ENERGY_PERIODS.filter((p) => p !== "billing" || billing);
+  const wanted = (configured ?? []).filter((p) => all.includes(p));
+  return wanted.length ? all.filter((p) => wanted.includes(p)) : [...all];
 }
