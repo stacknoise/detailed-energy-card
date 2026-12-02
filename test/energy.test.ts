@@ -210,6 +210,15 @@ describe("periodRange", () => {
 });
 
 describe("loading energy rows", () => {
+  it("drops the bucket that begins at the end of the period", async () => {
+    const start = new Date("2026-10-14T22:00:00Z");
+    const end = new Date("2026-11-14T23:00:00Z");
+    const hass = {
+      callWS: async <T,>() => ({ "sensor.a": [{ start: start.getTime(), change: 1 }, { start: end.getTime() - 86_400_000, change: 2 }, { start: end.getTime(), change: 4 }] }) as T,
+    };
+    const out = await loadEnergySeries(hass, ["sensor.a"], start, end, "day");
+    expect(out.get("sensor.a")!.map((r) => r.wh)).toEqual([1000, 2000]);
+  });
   it("returns the rows of every sensor with their start in watt hours", async () => {
     const calls: Record<string, unknown>[] = [];
     const hass = {

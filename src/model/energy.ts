@@ -175,8 +175,10 @@ export async function loadStatSeries(
   });
   const ok = (v: number | null | undefined): v is number => typeof v === "number" && Number.isFinite(v);
   const series = new Map<string, EnergyRow[]>();
-  for (const [id, rows] of Object.entries(result ?? {})) {
-    if (!Array.isArray(rows)) continue;
+  for (const [id, all] of Object.entries(result ?? {})) {
+    if (!Array.isArray(all)) continue;
+    // with daily rows Home Assistant also returns the bucket that begins exactly at `end` (the next period's first day)
+    const rows = all.filter((r) => !(rowStart(r.start) >= end.getTime()));
     if (kind === "mean") {
       series.set(id, rows.filter((r) => ok(r.mean)).map((r) => ({ start: rowStart(r.start), wh: r.mean as number })));
       continue;
