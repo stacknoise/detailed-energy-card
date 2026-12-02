@@ -817,6 +817,35 @@ export const cardStyles = css`
   .budget-pace.over {
     color: var(--warning-color, #ffb74d);
   }
+  /* options.base_fee: the base fee as its own line with the sum of the costs */
+  .fee {
+    border-top: 1px dashed var(--_line, rgba(128, 128, 128, 0.25));
+    margin-top: 4px;
+    padding-top: 8px;
+  }
+  .fee-row,
+  .fee-sum {
+    align-items: baseline;
+    display: grid;
+    gap: 2px 10px;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .fee-row small {
+    color: var(--_muted);
+    display: block;
+    font-size: 0.75em;
+  }
+  .fee-sum {
+    border-top: 1px solid var(--_line, rgba(128, 128, 128, 0.25));
+    font-size: 0.9em;
+    margin-top: 8px;
+    padding-top: 8px;
+  }
+  .fee b,
+  .fee-sum span:nth-child(even) {
+    text-align: right;
+    white-space: nowrap;
+  }
   /* options.show_day_values: tiles of today's values */
   .today-values {
     border-top: 1px solid var(--_line, rgba(128, 128, 128, 0.25));

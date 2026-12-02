@@ -35,9 +35,18 @@ export function periodLabel(
   firstWeekday: number,
   lang: string | undefined,
   text: BrowseText,
+  billingDay = 1,
 ): string | undefined {
+  // a billing period always says which days it covers, the running one too
+  if (period === "billing") {
+    const { start } = periodRange(period, now, timeZone, firstWeekday, offset, billingDay);
+    const next = periodRange(period, now, timeZone, firstWeekday, offset + 1, billingDay).start;
+    const last = new Date(next.getTime() - 3_600_000 * 12); // a day before the next start, whatever the clock change
+    const day = (d: Date, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(lang, { timeZone, ...o }).format(d);
+    return `${day(start, { day: "numeric", month: "numeric" })} – ${day(last, { day: "numeric", month: "numeric", year: "numeric" })}`;
+  }
   if (offset >= 0) return undefined;
-  const start = periodRange(period, now, timeZone, firstWeekday, offset).start;
+  const start = periodRange(period, now, timeZone, firstWeekday, offset, billingDay).start;
   if (period === "today") {
     if (offset === -1) return text.yesterday;
     const fmt = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(lang, { timeZone, ...o }).format(start);
