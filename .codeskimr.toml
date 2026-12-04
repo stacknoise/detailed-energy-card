@@ -38,3 +38,19 @@ may_use = []
 name = "Register"
 namespaces = ["src.register"]
 may_use = []
+
+# Methods that Lit or Home Assistant call by name; no code of the project calls them.
+[[unused.ignore]]
+paths = ["src/**", "dev/**"]
+symbols = ["*.render", "*.updated", "*.willUpdate", "*.shouldUpdate", "*.connectedCallback", "*.disconnectedCallback"]
+reason = "Lit lifecycle method, called by the framework"
+
+[[unused.ignore]]
+paths = ["src/*-card.ts", "src/detailed-energy-card.ts"]
+symbols = ["*.getCardSize", "*.getConfigElement", "*.getGridOptions", "*.getStubConfig"]
+reason = "Card interface that Home Assistant calls by name"
+
+[[unused.ignore]]
+paths = ["src/**"]
+symbols = ["*.Hass.callWS"]
+reason = "Member of the Home Assistant object; only the type is declared here"

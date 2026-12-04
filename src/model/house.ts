@@ -169,71 +169,8 @@ export function gridOf(cfg: Pick<HouseConfig, "house">): { cols: number; rows: n
   return { cols: cfg.house?.cols ?? DEFAULT_COLS, rows: cfg.house?.rows ?? DEFAULT_ROWS };
 }
 
-/** Padding around the drawing in the view box (the mock fits its SVG with 12). */
-export const VIEW_PAD = 12;
-/** Font sizes of the labels: rooms and sources 7, floors 8; `CHAR_W` is the assumed glyph width in em for the text extent. */
-export const LABEL_SIZE = 7;
-export const FLOOR_LABEL_SIZE = 8;
-export const CHAR_W = 0.55;
 /** Largest grid a config may ask for (cells per side). */
 export const MAX_GRID = 40;
-
-/** The view box of the graphic in screen units. */
-export interface ViewBox {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-/** The eight corners of a box in the world. */
-export function boxCorners(b: Pick<SceneBox, "x" | "y" | "z" | "w" | "d" | "h">): Vec3[] {
-  const out: Vec3[] = [];
-  for (const dx of [0, b.w]) for (const dy of [0, b.d]) for (const dz of [0, b.h]) out.push([b.x + dx, b.y + dy, b.z + dz]);
-  return out;
-}
-
-/** Estimated extent of a two-line label on the screen (corners, no font metrics needed, so it is testable). */
-function labelPoints(l: SceneLabel): [number, number][] {
-  const size = l.kind === "floor" ? FLOOR_LABEL_SIZE : LABEL_SIZE;
-  const width = Math.max(l.name.length, l.value.length) * size * CHAR_W;
-  const [sx, sy] = project(l.at);
-  const left = l.anchor === "start" ? sx : l.anchor === "end" ? sx - width : sx - width / 2;
-  return [
-    [left, sy - size],
-    [left + width, sy + size * 1.4],
-  ];
-}
-
-/**
- * View box of a scene, computed from the geometry (not with `getBBox`, so it is testable and does not flicker):
- * the projected corners of all boxes, the flow lines with their end nodes and the estimated label extents, plus `pad`.
- * `narrow` leaves the room labels out, as the graphic does below NARROW_PX.
- */
-export function sceneViewBox(scene: Pick<HouseScene, "boxes" | "labels" | "flows">, opts: { narrow?: boolean; pad?: number } = {}): ViewBox {
-  const pad = opts.pad ?? VIEW_PAD;
-  const pts: [number, number][] = [];
-  for (const b of scene.boxes) for (const c of boxCorners(b)) pts.push(project(c));
-  for (const f of scene.flows) {
-    for (const p of f.points) pts.push(project(p));
-    if (f.node) {
-      const [nx, ny] = project(f.node);
-      pts.push([nx - NODE_R, ny - NODE_R], [nx + NODE_R, ny + NODE_R]);
-    }
-  }
-  for (const l of scene.labels) if (!(opts.narrow && l.kind === "room")) pts.push(...labelPoints(l));
-  if (!pts.length) return { x: 0, y: 0, w: 2 * pad, h: 2 * pad };
-  const xs = pts.map((p) => p[0]);
-  const ys = pts.map((p) => p[1]);
-  const x0 = Math.min(...xs) - pad;
-  const y0 = Math.min(...ys) - pad;
-  return { x: x0, y: y0, w: Math.max(...xs) + pad - x0, h: Math.max(...ys) + pad - y0 };
-}
-
-/** The `viewBox` attribute for a view box, with one decimal like the mock. */
-export function viewBoxAttr(vb: ViewBox): string {
-  return [vb.x, vb.y, vb.w, vb.h].map((n) => (Math.round(n * 10) / 10).toString()).join(" ");
-}
 
 type Extent = Pick<SceneBox, "x" | "y" | "z" | "w" | "d" | "h">;
 
