@@ -133,11 +133,6 @@ export class EnergyStore {
     for (const q of queries) if (this.status(q) === "idle") void this._fetch(q);
   }
 
-  /** Loads every wanted query again now, also when it is still fresh. */
-  reload(): void {
-    for (const q of this._wanted) if (this.status(q) !== "loading") void this._fetch(q);
-  }
-
   /** Loads the wanted queries whose interval is over (a rolling window of hours waits for its hour). */
   private _reloadDue(): void {
     for (const q of this._wanted) {

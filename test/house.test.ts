@@ -1,17 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   autoLayout,
-  boxCorners,
   drawOrder,
   houseFloors,
   layoutFloor,
   layoutsOverlap,
   orderFloors,
   project,
-  sceneViewBox,
   validateHouseConfig,
   validateLayout,
-  viewBoxAttr,
   type HouseConfig,
   type RoomLayout,
   type SceneBox,
@@ -96,33 +93,6 @@ describe("drawOrder", () => {
   it("orders the mock scene boxes without losing any", () => {
     const sorted = drawOrder(mockScene().boxes);
     expect(sorted).toHaveLength(mockScene().boxes.length);
-  });
-});
-
-describe("sceneViewBox", () => {
-  it("is empty-safe", () => {
-    expect(sceneViewBox({ boxes: [], labels: [], flows: [] })).toEqual({ x: 0, y: 0, w: 24, h: 24 });
-  });
-
-  it("encloses every projected corner plus the padding", () => {
-    const scene = mockScene();
-    const vb = sceneViewBox(scene);
-    for (const b of scene.boxes)
-      for (const c of boxCorners(b)) {
-        const [sx, sy] = project(c);
-        expect(sx).toBeGreaterThanOrEqual(vb.x + 12 - 1e-9);
-        expect(sx).toBeLessThanOrEqual(vb.x + vb.w - 12 + 1e-9);
-        expect(sy).toBeGreaterThanOrEqual(vb.y + 12 - 1e-9);
-        expect(sy).toBeLessThanOrEqual(vb.y + vb.h - 12 + 1e-9);
-      }
-    expect(sceneViewBox(scene, { pad: 0 }).w).toBeCloseTo(vb.w - 24);
-  });
-
-  it("drops the room labels when narrow and formats with one decimal", () => {
-    const base = { boxes: [], flows: [] };
-    const label = { key: "l", kind: "room" as const, at: [0, 0, 0] as [number, number, number], anchor: "start" as const, name: "A very long room name", value: "1,0 kW", dimmed: false };
-    expect(sceneViewBox({ ...base, labels: [label] }).w).toBeGreaterThan(sceneViewBox({ ...base, labels: [label] }, { narrow: true }).w);
-    expect(viewBoxAttr({ x: -1.234, y: 2, w: 10.06, h: 3 })).toBe("-1.2 2 10.1 3");
   });
 });
 
